@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>旅人足跡＆台灣港口地圖 — 點亮台灣 22 縣市與世界景點挑戰</title>
+  <meta name="description" content="免費離線旅人足跡地圖 PWA：專畫台灣 22 縣市與金門、馬祖、澎湖外島，加上可點選與自由新增國家的世界景點挑戰地圖，還能把旅途照片釘在地圖上並綁定《旅人停泊的歌》！" />
+  <meta name="theme-color" content="#165C63" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Outfit:wght@700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="./icons/icon-192.png" alt="旅人足跡＆台灣港口地圖圖示" class="brand-icon" />
+        <div class="brand-text">
+          <h1>旅人足跡＆台灣港口地圖</h1>
+          <p class="brand-sub">點亮台灣 22 縣市外島・挑戰世界景點・把照片與歌釘在旅行地圖上</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button type="button" id="btn-all-photos" class="icon-btn" title="查看所有釘在地圖上的照片">
+          <span>📸</span><span class="hide-sm">照片牆</span>
+        </button>
+        <button type="button" id="btn-export-poster" class="icon-btn" title="將目前地圖存成海報圖片">
+          <span>🖼️</span><span class="hide-sm">存海報</span>
+        </button>
+        <button type="button" id="btn-backup" class="icon-btn primary" title="匯出或還原完整足跡與照片">
+          <span>💾</span><span class="hide-sm">備份</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mode Switch + Live Stats -->
+    <section class="control-strip" aria-label="地圖切換與進度統計">
+      <div class="mode-switch" role="tablist">
+        <button type="button" id="btn-mode-tw" class="mode-btn active" role="tab" aria-selected="true">
+          <span>🇹🇼</span><span>台灣旅人港口地圖</span>
+        </button>
+        <button type="button" id="btn-mode-world" class="mode-btn" role="tab" aria-selected="false">
+          <span>🌍</span><span>世界景點挑戰地圖</span>
+        </button>
+      </div>
+
+      <div class="stats-strip">
+        <div class="stat-pill">
+          <span id="stat-lit-label">已點亮縣市</span>
+          <strong id="stat-lit-val">0 / 22</strong>
+        </div>
+        <div class="stat-pill">
+          <span>征服景點</span>
+          <strong id="stat-lm-val">0</strong>
+        </div>
+        <div class="stat-pill">
+          <span>地圖照片</span>
+          <strong id="stat-photo-val">0</strong>
+        </div>
+        <div class="stat-pill rank-badge" id="stat-rank">🌱 啟航旅人</div>
+      </div>
+    </section>
+
+    <!-- Main Split Workspace -->
+    <main class="workspace">
+      <!-- Left: Interactive SVG Atlas -->
+      <section class="map-card" aria-label="互動地圖區">
+        <div class="map-toolbar">
+          <div class="map-title-group">
+            <h2 id="map-heading">🇹🇼 台灣旅人港口地圖（點縣市即可點亮與打卡）</h2>
+          </div>
+          <div class="map-tools-right">
+            <button type="button" id="btn-toggle-labels" class="mini-btn">🏷️ 隱藏地名</button>
+            <button type="button" id="btn-add-country" class="mini-btn accent" hidden>＋ 新增國家</button>
+          </div>
+        </div>
+
+        <div id="map-viewport" class="map-viewport taiwan-ratio">
+          <svg id="map-svg" class="map-svg" viewBox="0 0 600 760" role="img" aria-label="互動旅行地圖"></svg>
+          <div id="map-hover-tip" class="map-hover-tip"></div>
+        </div>
+
+        <div class="map-legend">
+          <div class="legend-items">
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--land-unvisited)"></span>未造訪</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--land-wishlist)"></span>想去</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--land-visited)"></span>已造訪</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--land-explored)"></span>深度探索</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--land-mastered)"></span>全制霸</span>
+          </div>
+          <span>📸 地圖上圖釘代表已釘有照片</span>
+        </div>
+
+        <!-- World Quick Search & Country Chips -->
+        <div id="world-quick-bar" class="world-quick-bar" hidden>
+          <div class="world-search-row">
+            <input type="text" id="world-search-input" class="search-input" placeholder="🔍 搜尋國家（如：日本、法國、冰島、新加坡…）" />
+            <button type="button" id="btn-world-pick-new" class="mini-btn accent">＋ 自訂新國家</button>
+          </div>
+          <div id="world-country-chips" class="country-chips"></div>
+        </div>
+      </section>
+
+      <!-- Right: Place Inspector, Landmark Challenge, Song & Photo Pins -->
+      <aside class="inspector-card" aria-label="地點景點挑戰與照片紀錄">
+        <div class="place-hero">
+          <div>
+            <div id="place-eyebrow" class="place-eyebrow">北部・⚓ 雨港起點</div>
+            <h2 id="place-title" class="place-title">基隆市</h2>
+          </div>
+          <button type="button" id="btn-delete-custom-country" class="mini-btn" hidden title="刪除此自訂國家">🗑️ 移除國家</button>
+        </div>
+
+        <!-- Status Toggle -->
+        <div class="place-status-row" role="group" aria-label="造訪狀態">
+          <button type="button" class="status-btn" data-status="unvisited" id="st-unvisited">🗺️ 未造訪</button>
+          <button type="button" class="status-btn" data-status="wishlist" id="st-wishlist">💙 想去清單</button>
+          <button type="button" class="status-btn" data-status="visited" id="st-visited">✨ 已造訪點亮</button>
+        </div>
+
+        <!-- Landmark Challenges -->
+        <div>
+          <div class="sub-block-head">
+            <h3>🏛️ 重要景點挑戰</h3>
+            <span id="lm-progress-text" style="font-size:0.82rem;font-weight:800;color:var(--teal);">0 / 0</span>
+          </div>
+          <div class="progress-track">
+            <div id="lm-progress-fill" class="progress-fill" style="width:0%"></div>
+          </div>
+          <div id="landmark-list" class="landmark-list"></div>
+          <div class="inline-add-row">
+            <input type="text" id="new-landmark-input" placeholder="＋ 新增私房景點或挑戰（按 Enter）" maxlength="32" />
+            <button type="button" id="btn-add-landmark" class="mini-btn accent">加入</button>
+          </div>
+        </div>
+
+        <!-- Photo Pins -->
+        <div>
+          <div class="sub-block-head">
+            <h3>📸 釘在地圖上的照片</h3>
+            <span id="place-photo-count" style="font-size:0.8rem;font-weight:800;color:var(--ink-muted);">0 張</span>
+          </div>
+          <button type="button" id="btn-open-pin-photo" class="photo-drop-btn">
+            📌 釘一張旅途照片在這裡
+          </button>
+          <div id="place-polaroids" class="polaroid-grid"></div>
+          <div id="place-empty-photos" class="empty-photos">
+            還沒有釘照片喔！挑一張手機裡在這裡拍的照片，就會變成地圖上的可愛圖釘 📍
+          </div>
+        </div>
+
+        <!-- Traveler Songs Harbor Theme -->
+        <div class="song-box">
+          <div class="sub-block-head" style="margin-bottom:6px;">
+            <h3>🎵 綁定《旅人停泊的歌》主題曲</h3>
+          </div>
+          <div class="song-select-row">
+            <select id="place-song-select" aria-label="選擇地點主題曲"></select>
+          </div>
+          <div id="song-player-bar" class="song-player-bar">
+            <span id="song-now-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">尚未選擇</span>
+            <button type="button" id="btn-song-toggle" class="song-play-btn">▶ 試聽</button>
+          </div>
+          <audio id="harbor-audio" preload="none"></audio>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- MODAL 1: Pin Photo Modal -->
+  <div id="photo-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title">
+    <div class="modal-card">
+      <h3 id="photo-modal-title">📌 釘一張照片在地圖上</h3>
+      <div class="form-field">
+        <label for="photo-file-input">選擇照片（手機相簿或電腦圖片，自動輕量壓縮離線保存）</label>
+        <input type="file" id="photo-file-input" accept="image/*" />
+        <button type="button" id="btn-sample-photo" class="mini-btn" style="margin-top:8px;">🌅 先用「台灣港灣夕陽範例照」體驗釘圖釘</button>
+      </div>
+      <img id="photo-preview" class="photo-preview-box" alt="照片預覽" hidden />
+      <div class="form-field">
+        <label for="photo-caption-input">照片標題／拍攝地點</label>
+        <input type="text" id="photo-caption-input" placeholder="例如：七星潭看太平洋日出、清水寺楓葉" maxlength="40" />
+      </div>
+      <div class="form-field">
+        <label for="photo-date-input">旅行日期</label>
+        <input type="date" id="photo-date-input" />
+      </div>
+      <div class="form-field">
+        <label for="photo-note-input">旅人短日記（選填）</label>
+        <textarea id="photo-note-input" placeholder="寫下那天海風的味道、同行的人或突然冒出的靈感…"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="photo-modal">取消</button>
+        <button type="button" id="btn-save-photo" class="btn btn-amber">📌 釘上地圖！</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Lightbox View Photo -->
+  <div id="lightbox-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="lb-title">
+    <div class="modal-card">
+      <img id="lb-img" class="lightbox-img" alt="旅途照片" />
+      <h3 id="lb-title" style="margin-bottom:4px;"></h3>
+      <div id="lb-meta" style="font-size:0.82rem;font-weight:800;color:var(--teal);margin-bottom:8px;"></div>
+      <p id="lb-note" style="margin:0;font-size:0.9rem;color:var(--ink-muted);white-space:pre-wrap;"></p>
+      <div class="modal-actions">
+        <button type="button" id="btn-lb-delete" class="btn btn-danger">🗑️ 刪除這張照片</button>
+        <button type="button" class="btn btn-primary" data-close="lightbox-modal">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Add New Country (World Mode) -->
+  <div id="country-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="country-modal-title">
+    <div class="modal-card">
+      <h3 id="country-modal-title">🌍 新增自訂國家／島嶼到世界地圖</h3>
+      <p style="margin:0 0 10px;font-size:0.84rem;color:var(--ink-muted);">
+        一鍵加入熱門小國／夢想地，或在下方自訂任何國家名稱與挑戰景點！
+      </p>
+      <div id="quick-add-country-chips" class="quick-add-chips"></div>
+
+      <div class="form-field">
+        <label for="nc-name">國家／地區名稱</label>
+        <input type="text" id="nc-name" placeholder="例如：新加坡、帛琉、沖繩、夢想小島" maxlength="20" />
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="form-field">
+          <label for="nc-flag">國旗或圖示 Emoji</label>
+          <input type="text" id="nc-flag" value="🏝️" maxlength="6" />
+        </div>
+        <div class="form-field">
+          <label for="nc-continent">所屬區域</label>
+          <select id="nc-continent">
+            <option value="亞洲">亞洲</option>
+            <option value="歐洲">歐洲</option>
+            <option value="美洲">美洲</option>
+            <option value="大洋洲">大洋洲</option>
+            <option value="非洲">非洲</option>
+            <option value="夢想海域">夢想海域</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-field">
+        <label for="nc-landmarks">初始重要景點挑戰（每行一個，可留空之後再加）</label>
+        <textarea id="nc-landmarks" placeholder="例如：&#10;濱海灣金沙&#10;魚尾獅公園&#10;聖淘沙海灘"></textarea>
+      </div>
+      <div class="form-field" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--bg-parchment);padding:10px;border-radius:10px;border:1.5px solid var(--border);">
+        <span id="nc-coord-text" style="font-size:0.82rem;font-weight:800;">📍 地圖座標：(780, 240)</span>
+        <button type="button" id="btn-pick-on-map" class="mini-btn accent">🗺️ 直接點世界地圖選位置</button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="country-modal">取消</button>
+        <button type="button" id="btn-save-country" class="btn btn-primary">✨ 新增到世界地圖</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: All Photos Gallery -->
+  <div id="gallery-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gallery-title">
+    <div class="modal-card" style="width:min(680px, 100%);">
+      <h3 id="gallery-title">📸 旅人全部照片回憶牆</h3>
+      <div id="all-photos-grid" class="polaroid-grid" style="grid-template-columns:repeat(auto-fill, minmax(150px, 1fr));"></div>
+      <div id="all-photos-empty" class="empty-photos" hidden>目前還沒有釘任何照片，快選一個去過的地方釘下第一張回憶吧！</div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" data-close="gallery-modal">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: Backup & Restore -->
+  <div id="backup-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+    <div class="modal-card">
+      <h3 id="backup-title">💾 足跡與照片完整備份／還原</h3>
+      <p style="margin:0 0 14px;font-size:0.86rem;color:var(--ink-muted);">
+        所有紀錄與照片都安全存在你自己的手機／電腦瀏覽器裡（完全免費、不經過外部伺服器）。換手機前按「下載備份檔」，到新手機按「匯入還原」即可無痛轉移！
+      </p>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <button type="button" id="btn-do-export" class="btn btn-primary">⬇️ 下載完整備份檔 (.json)</button>
+        <label class="btn btn-ghost" style="cursor:pointer;">
+          ⬆️ 選擇備份檔還原資料
+          <input type="file" id="backup-import-input" accept="application/json,.json" hidden />
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="backup-modal">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
